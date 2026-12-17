@@ -3,13 +3,15 @@ pet.py - "Mindy", the little on-call buddy.
 
 When the watcher finds a problem, Mindy slides in from the corner of the screen
 and tells you the fix in a speech bubble. Click "Got it" and she slides away.
-Drawn with plain tkinter (no extra packages, no image files).
+Drawn with plain tkinter (no extra packages, no image files). Her look and skin live in mindy.py.
 """
 
 import tkinter as tk
 
+import mindy
+
 TRANSPARENT = "#ff00fe"  # this colour becomes see-through on Windows
-W, H = 470, 600          # window size
+W, H = 470, 620          # window size
 BUBBLE = (10, 10, 460, 430)  # speech bubble box
 PET_X, PET_Y = 370, 520      # centre of the pet
 
@@ -35,7 +37,7 @@ class Pet:
         sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
         slot = len(_open_pets)                   # several problems -> pets side by side
         self.target_x = max(0, sw - W - 20 - slot * (W - 40))
-        self.y = max(0, sh - H - 50)
+        self.y = max(0, sh - H - 90)   # stay above the taskbar
         self.x = sw                              # start just off the right edge
         self.win.geometry(f"{W}x{H}+{self.x}+{self.y}")
         _open_pets.append(self)
@@ -100,38 +102,9 @@ class Pet:
                         width=inner_w, height=y2 - y1 - 30)
 
     def _draw_pet(self):
-        c, x, y = self.c, PET_X, PET_Y
-        t = ("pet",)
-        # antenna with alert light
-        c.create_line(x, y - 50, x, y - 76, fill="#2c3e50", width=3, tags=t)
-        self.light = c.create_oval(x - 8, y - 88, x + 8, y - 72, fill="#e74c3c", outline="#2c3e50", width=2, tags=t)
-        # feet
-        c.create_oval(x - 34, y + 40, x - 8, y + 56, fill="#2471a3", outline="#1b2631", width=2, tags=t)
-        c.create_oval(x + 8, y + 40, x + 34, y + 56, fill="#2471a3", outline="#1b2631", width=2, tags=t)
-        # body + belly
-        c.create_oval(x - 52, y - 55, x + 52, y + 50, fill="#5dade2", outline="#1b2631", width=3, tags=t)
-        c.create_oval(x - 30, y - 5, x + 30, y + 42, fill="#d6eaf8", outline="", tags=t)
-        # arm waving towards the bubble
-        c.create_oval(x - 70, y - 30, x - 46, y - 8, fill="#5dade2", outline="#1b2631", width=2, tags=t)
-        # eyes (open) and closed eyes for blinking
-        self.eyes_open = [
-            c.create_oval(x - 26, y - 32, x - 6, y - 10, fill="white", outline="#1b2631", width=2, tags=t),
-            c.create_oval(x + 6, y - 32, x + 26, y - 10, fill="white", outline="#1b2631", width=2, tags=t),
-            c.create_oval(x - 20, y - 26, x - 10, y - 15, fill="#1b2631", outline="", tags=t),
-            c.create_oval(x + 10, y - 26, x + 20, y - 15, fill="#1b2631", outline="", tags=t),
-        ]
-        self.eyes_closed = [
-            c.create_line(x - 26, y - 20, x - 6, y - 20, fill="#1b2631", width=3, state="hidden", tags=t),
-            c.create_line(x + 6, y - 20, x + 26, y - 20, fill="#1b2631", width=3, state="hidden", tags=t),
-        ]
-        # cheeks + smile
-        c.create_oval(x - 38, y - 10, x - 26, y - 2, fill="#f5b7b1", outline="", tags=t)
-        c.create_oval(x + 26, y - 10, x + 38, y - 2, fill="#f5b7b1", outline="", tags=t)
-        c.create_arc(x - 12, y - 14, x + 12, y + 4, start=200, extent=140, style="arc",
-                     outline="#1b2631", width=3, tags=t)
-        # name tag (on a white badge, so the text edges look clean)
-        _round_rect(c, x - 30, y + 58, x + 30, y + 78, r=10, fill="white", outline="#1b2631", width=2, tags=t)
-        c.create_text(x, y + 68, text="Mindy", font=("Segoe UI", 8, "bold"), fill="#1b2631", tags=t)
+        self.skin = mindy.get_skin()
+        h = mindy.draw(self.c, PET_X, PET_Y, 1.0, self.skin, pose="wave", tags=("pet",), name_tag="Mindy")
+        self.light, self.eyes_open, self.eyes_closed = h["light"], h["eyes_open"], h["eyes_closed"]
 
     # ---------- animations ----------
 
@@ -172,7 +145,7 @@ class Pet:
     def _flash(self, n):
         if not self.alive:
             return
-        self.c.itemconfigure(self.light, fill="#e74c3c" if n % 2 == 0 else "#f9e79f")
+        self.c.itemconfigure(self.light, fill="#e74c3c" if n % 2 == 0 else self.skin["light"])
         self.root.after(400, self._flash, n + 1)
 
     def _drag_start(self, e):

@@ -34,6 +34,7 @@ ctypes.windll.shcore.SetProcessDpiAwareness(2)  # real screen pixels, to match W
 
 import httpx  # noqa: E402
 
+import mindy  # noqa: E402
 import screen  # noqa: E402
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
@@ -127,24 +128,9 @@ def ask_ai(screen_text: str, past: list[str], cpu: bool) -> dict:
 
 # ---------- drawing ----------
 
-def draw_mindy(c: tk.Canvas, x: float, y: float, s: float) -> None:
-    """Mindy, the same little character as the incident popups, at scale s."""
-    def o(x1, y1, x2, y2, **kw):
-        c.create_oval(x + x1 * s, y + y1 * s, x + x2 * s, y + y2 * s, **kw)
-    c.create_line(x, y - 50 * s, x, y - 74 * s, fill="#2c3e50", width=max(2, 3 * s))
-    o(-8, -88, 8, -72, fill="#f1c40f", outline="#2c3e50", width=2)
-    o(-34, 40, -8, 56, fill="#2471a3", outline="#1b2631", width=2)
-    o(8, 40, 34, 56, fill="#2471a3", outline="#1b2631", width=2)
-    o(-52, -55, 52, 50, fill="#5dade2", outline="#1b2631", width=max(2, 3 * s))
-    o(-30, -5, 30, 42, fill="#d6eaf8", outline="")
-    o(-26, -32, -6, -10, fill="white", outline="#1b2631", width=2)
-    o(6, -32, 26, -10, fill="white", outline="#1b2631", width=2)
-    o(-20, -26, -10, -15, fill="#1b2631", outline="")
-    o(10, -26, 20, -15, fill="#1b2631", outline="")
-    o(-38, -10, -26, -2, fill="#f5b7b1", outline="")
-    o(26, -10, 38, -2, fill="#f5b7b1", outline="")
-    c.create_arc(x - 12 * s, y - 14 * s, x + 12 * s, y + 4 * s, start=200, extent=140,
-                 style="arc", outline="#1b2631", width=max(2, 3 * s))
+def draw_mindy(c: tk.Canvas, x: float, y: float, s: float, pose: str = "wave") -> None:
+    """Mindy (same look and skin as the incident popups, see mindy.py) at scale s."""
+    mindy.draw(c, x, y, s, pose=pose, tags=("mindy",))
 
 
 def _round_rect(c, x1, y1, x2, y2, r, **kw):
@@ -212,15 +198,15 @@ class MindyGuide:
             if side == "right":
                 c.create_polygon(0, ay, 34 * S, ay - 18 * S, 34 * S, ay + 18 * S,
                                  fill=ORANGE, outline="#b35900", width=2)
-                mx = W - 70 * S
+                mx, pose = W - 70 * S, "point_left"
             else:
                 c.create_polygon(W, ay, W - 34 * S, ay - 18 * S, W - 34 * S, ay + 18 * S,
                                  fill=ORANGE, outline="#b35900", width=2)
-                mx = 70 * S
+                mx, pose = 70 * S, "point_right"
         else:  # no target: sit near a point (e.g. the window corner)
             x, y = near if near else (sw - W - 40, sh - H - 80)
             x, y = int(min(max(x, 10), sw - W - 10)), int(min(max(y, 10), sh - H - 10))
-            mx = W - 70 * S
+            mx, pose = W - 70 * S, "wave"
 
         bx1, by1, bx2, by2 = 40 * S, 6 * S, W - 8 * S, 150 * S
         _round_rect(c, bx1, by1, bx2, by2, 18 * S, fill="white", outline="#2c3e50", width=max(2, int(2.5 * S)))
@@ -232,7 +218,7 @@ class MindyGuide:
         if on_stop:
             tk.Button(c, text="Stop", command=on_stop, font=("Segoe UI", 8), relief="flat", bg="#e5e8e8",
                       cursor="hand2").place(x=bx2 - 52 * S, y=by2 - 30 * S)
-        draw_mindy(c, mx, 190 * S, 0.55 * S)
+        draw_mindy(c, mx, 188 * S, 0.55 * S, pose)
         self.w.geometry(f"{W}x{H}+{x}+{y}")
 
     def close(self):

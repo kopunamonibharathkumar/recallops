@@ -2,6 +2,8 @@
 
 **The on-call assistant that remembers every incident your team has ever fixed.**
 
+🎬 **[Watch the 90-second explainer video](IncidentMind-explainer.mp4)**
+
 When production breaks at 2am, engineers waste time re-discovering fixes the team
 already found weeks ago, and repeat fixes that already failed. IncidentMind uses
 [Hindsight](https://github.com/vectorize-io/hindsight) memory to remember every
@@ -72,6 +74,7 @@ New alert ──► Hindsight recall: "similar past incidents?"
 | `guide.py` | The screen guide: Ctrl+Alt+H, Mindy points at the button to click, step by step |
 | `screen.py` | Reads a window's buttons and positions from Windows UI Automation (with privacy rules) |
 | `demo_installer.ps1` | A fake "CloudSync" installer for practising and demos (installs nothing) |
+| `mindy.py` | Draws Mindy (arms, legs, 6 skins) for the popup and the screen guide. Run `python mindy.py` to see every skin |
 | `pet.py` | Mindy, the animated pet that delivers the fix (slides in, blinks, can be dragged). Falls back to a plain popup if anything fails |
 | `monitor.py` | Log reading, error grouping (no duplicate popups), outage simulator |
 | `agent.py` | Sends the alert + memories to the AI model on Groq |
@@ -186,6 +189,17 @@ Click the installer window, then press **Ctrl+Alt+H**. Add `--cpu` to run the AI
 
 **Limits:** works with apps that report their controls to Windows (most installers, Windows settings,
 Office and browsers). Apps that draw their own buttons (some games or custom UIs) can't be guided yet.
+
+## 🎨 Mindy's skins
+
+Mindy has 6 looks: **classic** (blue, headset), **mint** (bow), **sunset** (cap), **berry** (glasses),
+**midnight** (yellow headset) and **robot** (silver, bolts). See them all:
+
+```powershell
+.\.venv\Scripts\python mindy.py
+```
+
+Pick one by adding a line to your `.env` file, for example `MINDY_SKIN=robot`, then restart the watcher.
 
 ## Local model test (no graphics card)
 
