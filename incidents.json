@@ -1,0 +1,368 @@
+[
+  {
+    "id": "INC-1024",
+    "date": "2026-10-06T09:42:00Z",
+    "service": "search-service",
+    "severity": "SEV-2",
+    "title": "Product search returning empty results",
+    "alert": "Elasticsearch cluster status RED. index [products-v7] blocked: [FORBIDDEN/12/index read-only / allow delete (api)]",
+    "root_cause": "Elasticsearch data node disk crossed the 95% flood-stage watermark because old daily log indices were never deleted. Elasticsearch made the products index read-only.",
+    "fixes_tried": [
+      {"action": "Restarted search-service pods", "worked": false},
+      {"action": "Deleted log indices older than 14 days, then cleared the read-only block with PUT products-v7/_settings {\"index.blocks.read_only_allow_delete\": null}", "worked": true}
+    ],
+    "minutes_to_resolve": 47,
+    "lesson": "Restarting the app does nothing for a read-only index. Check disk usage on ES data nodes first. Added an ILM policy to delete log indices after 14 days."
+  },
+  {
+    "id": "INC-1031",
+    "date": "2026-10-16T18:20:00Z",
+    "service": "payment-service",
+    "severity": "SEV-1",
+    "title": "Payments failing with 5xx after Friday deploy",
+    "alert": "payment-service HTTP 5xx rate 41%. HikariPool-1 - Connection is not available, request timed out after 30000ms. Deploy v4.8.0 finished 35 minutes earlier.",
+    "root_cause": "v4.8.0 added a fraud-check call to an external API inside an open database transaction. Each request held a DB connection for 2-4 seconds, so the pool of 10 connections ran out under evening traffic.",
+    "fixes_tried": [
+      {"action": "Restarted payment-service pods", "worked": false},
+      {"action": "Scaled payment-service from 4 to 8 pods", "worked": false},
+      {"action": "Rolled back payment-service to v4.7.3", "worked": true}
+    ],
+    "minutes_to_resolve": 52,
+    "lesson": "Restarting and scaling made it worse because more pods competed for the same Postgres connection limit. Roll back first when the pool exhausts right after a deploy."
+  },
+  {
+    "id": "INC-1035",
+    "date": "2026-10-21T04:05:00Z",
+    "service": "order-worker",
+    "severity": "SEV-2",
+    "title": "Orders stuck in PENDING, Kafka consumer lag growing",
+    "alert": "Kafka consumer group order-worker lag 182,000 messages on topic orders.created and rising.",
+    "root_cause": "One malformed message (null currency field) made the consumer throw on every retry. The consumer kept re-reading the same offset (poison pill).",
+    "fixes_tried": [
+      {"action": "Added more order-worker replicas", "worked": false},
+      {"action": "Moved the bad message to the dead-letter topic orders.dlq and skipped the offset", "worked": true}
+    ],
+    "minutes_to_resolve": 38,
+    "lesson": "If lag grows while consumers are healthy, look for a poison pill in the logs before scaling."
+  },
+  {
+    "id": "INC-1039",
+    "date": "2026-10-27T13:15:00Z",
+    "service": "checkout-api",
+    "severity": "SEV-1",
+    "title": "Checkout very slow, Redis out of memory",
+    "alert": "checkout-api p95 latency 5.2s. redis.exceptions.ResponseError: OOM command not allowed when used memory > 'maxmemory'.",
+    "root_cause": "Cart session keys were written to Redis without a TTL. Memory filled up over 3 weeks and Redis maxmemory-policy was 'noeviction', so writes failed.",
+    "fixes_tried": [
+      {"action": "Ran FLUSHALL on the Redis cache", "worked": false},
+      {"action": "Set maxmemory-policy to allkeys-lru and added a 24h TTL to cart:* keys in checkout-api", "worked": true}
+    ],
+    "minutes_to_resolve": 64,
+    "lesson": "FLUSHALL caused a cache stampede: every request hit Postgres at once and checkout went fully down for 10 minutes. Never flush the whole cache during peak traffic."
+  },
+  {
+    "id": "INC-1043",
+    "date": "2026-10-30T22:50:00Z",
+    "service": "api-gateway",
+    "severity": "SEV-1",
+    "title": "All API calls failing with TLS errors",
+    "alert": "curl: (60) SSL certificate problem: certificate has expired. api.bazaarhub.example certificate valid until 2026-10-30T22:45:00Z",
+    "root_cause": "The TLS certificate auto-renewal job had been failing for 30 days because the DNS API token it used was rotated and never updated.",
+    "fixes_tried": [
+      {"action": "Manually issued a new certificate and reloaded the gateway", "worked": true}
+    ],
+    "minutes_to_resolve": 26,
+    "lesson": "Added an alert when any certificate has less than 14 days left."
+  },
+  {
+    "id": "INC-1047",
+    "date": "2026-11-03T08:10:00Z",
+    "service": "auth-service",
+    "severity": "SEV-1",
+    "title": "Users logged out, JWT validation failing after key rotation",
+    "alert": "auth-service 401 responses up 850%. JwtValidator - JWT signature verification failed: kid 'k-2026-11' not found in JWKS.",
+    "root_cause": "The signing key was rotated, but other services cache the JWKS (public keys) for 24 hours, so they did not know the new key id.",
+    "fixes_tried": [
+      {"action": "Rolled back auth-service", "worked": false},
+      {"action": "Restarted api-gateway and order-api pods to refresh their JWKS cache", "worked": true}
+    ],
+    "minutes_to_resolve": 33,
+    "lesson": "Rolling back auth-service does not help because tokens are already signed with the new key. Always publish the new key in JWKS 24 hours BEFORE signing tokens with it."
+  },
+  {
+    "id": "INC-1050",
+    "date": "2026-11-09T11:30:00Z",
+    "service": "notification-service",
+    "severity": "SEV-3",
+    "title": "Order confirmation emails delayed",
+    "alert": "notification-service: 421 4.7.0 Try again later, closing connection. Email queue depth 12,400.",
+    "root_cause": "A marketing campaign sent 300k emails through the same SMTP account as transactional emails and hit the provider's rate limit.",
+    "fixes_tried": [
+      {"action": "Paused the marketing campaign and moved it to a separate sending domain", "worked": true}
+    ],
+    "minutes_to_resolve": 41,
+    "lesson": "Transactional and marketing email must use separate sending accounts."
+  },
+  {
+    "id": "INC-1053",
+    "date": "2026-11-13T07:25:00Z",
+    "service": "web-frontend",
+    "severity": "SEV-2",
+    "title": "Blank white page for some users after frontend release",
+    "alert": "Sentry: ChunkLoadError: Loading chunk 412 failed. 6,200 events in 15 minutes.",
+    "root_cause": "The CDN cached the old index.html for 1 hour, but the old JS chunks were deleted during the release, so old pages pointed to files that no longer existed.",
+    "fixes_tried": [
+      {"action": "Purged the CDN cache for /index.html", "worked": true}
+    ],
+    "minutes_to_resolve": 19,
+    "lesson": "Set Cache-Control: no-cache on index.html and keep old chunks for 24h after a release."
+  },
+  {
+    "id": "INC-1056",
+    "date": "2026-11-17T15:05:00Z",
+    "service": "inventory-db",
+    "severity": "SEV-2",
+    "title": "Stock counts wrong on product pages",
+    "alert": "Postgres replica inventory-db-replica-1 replication lag 480s. Customers report 'in stock' items failing at checkout.",
+    "root_cause": "A nightly analytics query was run on the replica during the day and held locks that blocked WAL replay.",
+    "fixes_tried": [
+      {"action": "Cancelled the long-running analytics query with pg_cancel_backend", "worked": true}
+    ],
+    "minutes_to_resolve": 22,
+    "lesson": "Analytics queries must run on the separate analytics replica, not the read replica used by the website."
+  },
+  {
+    "id": "INC-1058",
+    "date": "2026-11-20T17:45:00Z",
+    "service": "payment-service",
+    "severity": "SEV-1",
+    "title": "Payment 5xx spike after Friday deploy (again)",
+    "alert": "payment-service HTTP 5xx rate 29%. HikariPool-1 - Connection is not available, request timed out after 30000ms. Deploy v4.12.0 finished 25 minutes earlier.",
+    "root_cause": "v4.12.0 added a slow refund-report query that ran on every request and held connections. Same failure pattern as INC-1031: connection pool exhaustion right after a deploy.",
+    "fixes_tried": [
+      {"action": "Restarted payment-service pods", "worked": false},
+      {"action": "Rolled back payment-service to v4.11.2", "worked": true}
+    ],
+    "minutes_to_resolve": 18,
+    "lesson": "Second time this happened after a Friday evening deploy. Restart did not help again. Rollback fixed it in minutes."
+  },
+  {
+    "id": "INC-1061",
+    "date": "2026-11-24T02:30:00Z",
+    "service": "order-worker",
+    "severity": "SEV-3",
+    "title": "order-worker pods crashlooping, disk full",
+    "alert": "Kubernetes: order-worker-7c9f CrashLoopBackOff. Error: write /var/log/app/debug.log: no space left on device",
+    "root_cause": "DEBUG logging was left on after an investigation, filling the 10GB node volume.",
+    "fixes_tried": [
+      {"action": "Set LOG_LEVEL=INFO and redeployed order-worker", "worked": true}
+    ],
+    "minutes_to_resolve": 15,
+    "lesson": "Log to stdout only, and alert when LOG_LEVEL=DEBUG in production."
+  },
+  {
+    "id": "INC-1064",
+    "date": "2026-11-27T10:00:00Z",
+    "service": "search-service",
+    "severity": "SEV-2",
+    "title": "Search pods restarting every few hours (memory leak)",
+    "alert": "search-service OOMKilled, container memory 2Gi limit reached. 14 restarts in 6 hours.",
+    "root_cause": "A new autocomplete feature cached every query string in an unbounded in-memory map.",
+    "fixes_tried": [
+      {"action": "Raised memory limit to 4Gi", "worked": false},
+      {"action": "Replaced the map with an LRU cache of 10,000 entries (hotfix v2.3.1)", "worked": true}
+    ],
+    "minutes_to_resolve": 95,
+    "lesson": "Raising limits only delays an OOM caused by a leak. Look at heap growth, not just the limit."
+  },
+  {
+    "id": "INC-1067",
+    "date": "2026-12-01T06:40:00Z",
+    "service": "notification-service",
+    "severity": "SEV-3",
+    "title": "Customers received duplicate 'order shipped' emails",
+    "alert": "Support tickets: 140 customers report 2-3 identical shipping emails.",
+    "root_cause": "The shipping-email cron job ran on 3 pods at once after notification-service was scaled up, because the job had no leader lock.",
+    "fixes_tried": [
+      {"action": "Moved the cron job to a Kubernetes CronJob with concurrencyPolicy: Forbid", "worked": true}
+    ],
+    "minutes_to_resolve": 55,
+    "lesson": "Scheduled jobs inside app pods run once per pod. Use a CronJob or a distributed lock."
+  },
+  {
+    "id": "INC-1069",
+    "date": "2026-12-02T19:10:00Z",
+    "service": "checkout-api",
+    "severity": "SEV-2",
+    "title": "Checkout latency rising, Redis memory near limit again",
+    "alert": "Redis used_memory 97% of maxmemory. checkout-api p95 latency 2.1s and rising.",
+    "root_cause": "A new 'recently viewed' feature wrote keys without a TTL. Same pattern as INC-1039.",
+    "fixes_tried": [
+      {"action": "Added 7-day TTL to recent:* keys and confirmed maxmemory-policy is allkeys-lru", "worked": true}
+    ],
+    "minutes_to_resolve": 12,
+    "lesson": "Fixed in 12 minutes because we recognised it from INC-1039. Did NOT flush the cache this time. Added a lint rule: every Redis SET must have a TTL."
+  },
+  {
+    "id": "INC-1072",
+    "date": "2026-12-03T14:20:00Z",
+    "service": "payment-service",
+    "severity": "SEV-2",
+    "title": "Payment webhooks rejected",
+    "alert": "payment-service: WebhookSignatureException - timestamp outside tolerance (diff 412s). 1,900 webhook failures.",
+    "root_cause": "NTP was disabled on 2 new Kubernetes nodes, so their clocks drifted by 7 minutes.",
+    "fixes_tried": [
+      {"action": "Enabled chrony time sync on the new nodes", "worked": true}
+    ],
+    "minutes_to_resolve": 36,
+    "lesson": "Signature errors with a 'timestamp' message usually mean clock drift, not a wrong secret."
+  },
+  {
+    "id": "INC-1076",
+    "date": "2026-12-04T18:05:00Z",
+    "service": "payment-service",
+    "severity": "SEV-1",
+    "title": "Payment 5xx after Friday deploy (third time)",
+    "alert": "payment-service HTTP 5xx rate 22%. HikariPool-1 - Connection is not available, request timed out after 30000ms. Deploy v4.15.0 finished 30 minutes earlier.",
+    "root_cause": "v4.15.0 doubled traffic to the DB by removing a cache. maximumPoolSize was still 10, which was too small. Third pool-exhaustion incident after a Friday deploy (see INC-1031, INC-1058).",
+    "fixes_tried": [
+      {"action": "Rolled back payment-service to v4.14.1", "worked": true},
+      {"action": "Raised spring.datasource.hikari.maximum-pool-size from 10 to 30 and Postgres max_connections from 100 to 300", "worked": true}
+    ],
+    "minutes_to_resolve": 9,
+    "lesson": "Recognised the pattern immediately and rolled back in 9 minutes. Team agreed: no payment-service deploys after 3pm on Fridays."
+  },
+  {
+    "id": "INC-1080",
+    "date": "2026-12-09T03:15:00Z",
+    "service": "web-frontend",
+    "severity": "SEV-3",
+    "title": "Product images not loading in Hyderabad region",
+    "alert": "Synthetic check failed: img.bazaarhub.example returns 503 from CDN edge HYD1. Other regions OK.",
+    "root_cause": "The CDN provider had an outage at a single edge location.",
+    "fixes_tried": [
+      {"action": "Restarted image-resizer service", "worked": false},
+      {"action": "Waited for CDN provider to resolve their edge outage (status page incident)", "worked": true}
+    ],
+    "minutes_to_resolve": 70,
+    "lesson": "If only one region fails, check the CDN status page before touching our own services."
+  },
+  {
+    "id": "INC-1083",
+    "date": "2026-12-14T12:30:00Z",
+    "service": "order-worker",
+    "severity": "SEV-2",
+    "title": "Orders stuck again, consumer lag on orders.created",
+    "alert": "Kafka consumer group order-worker lag 95,000 messages on orders.created. Consumer logs: NullPointerException in OrderMapper.mapCurrency",
+    "root_cause": "A partner sent orders with no currency field. Same poison-pill pattern as INC-1035.",
+    "fixes_tried": [
+      {"action": "Sent the bad messages to orders.dlq and skipped the offset", "worked": true}
+    ],
+    "minutes_to_resolve": 11,
+    "lesson": "Fixed fast because of INC-1035. Added validation so messages without currency go straight to the DLQ."
+  },
+  {
+    "id": "INC-1086",
+    "date": "2026-10-10T05:20:00Z",
+    "service": "orders-db",
+    "severity": "SEV-1",
+    "title": "Main database out of disk space",
+    "alert": "Postgres orders-db: PANIC: could not write to file \"pg_wal/xlogtemp.4127\": No space left on device. All writes failing.",
+    "root_cause": "WAL archiving to backup storage was failing (wrong bucket permissions), so WAL files piled up and filled the 500GB disk.",
+    "fixes_tried": [
+      {"action": "Restarted Postgres", "worked": false},
+      {"action": "Fixed archive_command bucket permissions so archived WAL files were cleaned up, and grew the disk to 750GB", "worked": true}
+    ],
+    "minutes_to_resolve": 74,
+    "lesson": "Restarting Postgres with a full disk does not help and risks a longer recovery. Alert when pg_wal grows above 50GB."
+  },
+  {
+    "id": "INC-1088",
+    "date": "2026-10-24T16:40:00Z",
+    "service": "kubernetes",
+    "severity": "SEV-2",
+    "title": "Server (node) down, pods evicted",
+    "alert": "Kubernetes node ip-10-0-3-47 NotReady. 23 pods evicted. kubelet: PLEG is not healthy: pleg was last seen active 3m12s ago",
+    "root_cause": "The node's container runtime hung after the root disk hit 100% inode usage from millions of small temp files.",
+    "fixes_tried": [
+      {"action": "Restarted kubelet on the node", "worked": false},
+      {"action": "Cordoned and drained the node, then replaced it with a fresh node", "worked": true}
+    ],
+    "minutes_to_resolve": 28,
+    "lesson": "Do not spend time repairing a broken node. Cordon, drain and replace it."
+  },
+  {
+    "id": "INC-1090",
+    "date": "2026-11-05T12:10:00Z",
+    "service": "order-api",
+    "severity": "SEV-2",
+    "title": "Random DNS lookup failures between services",
+    "alert": "order-api: Error: getaddrinfo EAI_AGAIN inventory-service.default.svc.cluster.local. 4% of requests failing.",
+    "root_cause": "CoreDNS was overloaded (only 2 replicas) after traffic doubled during a sale.",
+    "fixes_tried": [
+      {"action": "Restarted order-api pods", "worked": false},
+      {"action": "Scaled CoreDNS from 2 to 6 replicas and enabled NodeLocal DNSCache", "worked": true}
+    ],
+    "minutes_to_resolve": 43,
+    "lesson": "EAI_AGAIN means DNS timeouts. Check CoreDNS CPU and replica count, not the application."
+  },
+  {
+    "id": "INC-1092",
+    "date": "2026-11-11T09:05:00Z",
+    "service": "auth-service",
+    "severity": "SEV-2",
+    "title": "Login OTP SMS not arriving",
+    "alert": "auth-service: SmsClient - provider returned HTTP 429 Too Many Requests. OTP send failures 62%.",
+    "root_cause": "The SMS provider's rate limit (100/sec) was exceeded during a sale-day login spike.",
+    "fixes_tried": [
+      {"action": "Retried failed OTPs immediately in a loop", "worked": false},
+      {"action": "Added exponential backoff and switched overflow traffic to the backup SMS provider", "worked": true}
+    ],
+    "minutes_to_resolve": 35,
+    "lesson": "Retrying a 429 immediately makes it worse. Use backoff and a second provider."
+  },
+  {
+    "id": "INC-1094",
+    "date": "2026-11-29T20:30:00Z",
+    "service": "order-api",
+    "severity": "SEV-2",
+    "title": "Orders failing with database deadlocks",
+    "alert": "order-api: org.postgresql.util.PSQLException: ERROR: deadlock detected. Process 4412 waits for ShareLock on transaction 99812.",
+    "root_cause": "Two code paths updated the inventory and orders tables in opposite order, so concurrent checkouts deadlocked.",
+    "fixes_tried": [
+      {"action": "Increased database lock_timeout", "worked": false},
+      {"action": "Hotfix: always lock inventory rows before orders rows, plus automatic retry on deadlock", "worked": true}
+    ],
+    "minutes_to_resolve": 88,
+    "lesson": "Deadlocks are a code problem (lock order), not a database setting problem."
+  },
+  {
+    "id": "INC-1096",
+    "date": "2026-12-07T14:50:00Z",
+    "service": "checkout-api",
+    "severity": "SEV-1",
+    "title": "Checkout CPU at 100% after coupon release",
+    "alert": "checkout-api CPU 100% on all pods. p99 latency 12s. Release v3.9.0 (new coupon code validation) deployed 20 minutes ago.",
+    "root_cause": "A new regular expression for coupon codes had catastrophic backtracking on long inputs.",
+    "fixes_tried": [
+      {"action": "Scaled checkout-api from 6 to 12 pods", "worked": false},
+      {"action": "Rolled back checkout-api to v3.8.4", "worked": true}
+    ],
+    "minutes_to_resolve": 21,
+    "lesson": "When CPU spikes right after a release, roll back first. Adding pods just burns more CPU."
+  },
+  {
+    "id": "INC-1098",
+    "date": "2026-12-15T07:00:00Z",
+    "service": "orders-db",
+    "severity": "SEV-3",
+    "title": "Nightly database backup failed silently for 4 days",
+    "alert": "Backup check: last successful pg_dump of orders-db was 2026-12-11. pg_dump: error: connection to server failed: FATAL: password authentication failed for user \"backup\"",
+    "root_cause": "The backup user's password was rotated by the security team, but the backup job's secret was not updated.",
+    "fixes_tried": [
+      {"action": "Updated the backup job secret and ran a manual backup", "worked": true}
+    ],
+    "minutes_to_resolve": 25,
+    "lesson": "Credential rotation must include a checklist of every job that uses the credential. Added an alert if no backup succeeds in 26 hours."
+  }
+]

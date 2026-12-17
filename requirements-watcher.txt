@@ -1,0 +1,5 @@
+# Lightweight install: the always-on watcher only (memory + AI + popups), no dashboard.
+# About 10x smaller than the full install. Run with:  python watcher.py
+hindsight-client==1.3.2
+groq==1.7.0
+python-dotenv==1.2.4

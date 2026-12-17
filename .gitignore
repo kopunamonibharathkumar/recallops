@@ -1,0 +1,27 @@
+# Secrets: never upload real API keys (use .env.example as the template)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Runtime data (created automatically when the app runs)
+logs/
+*.log
+
+# Local notes and editor/OS files
+CLAUDE.md
+.claude/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Demo video project (work in progress, uploaded separately when finished)
+video/
+node_modules/
+renders/
